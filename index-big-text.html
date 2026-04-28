@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UGC Reaction Hooks — Big Text Mockup</title>
+<style>
+  :root {
+    --bg: #0e0f12;
+    --panel: #16181d;
+    --line: #25282f;
+    --text: #e8e8ea;
+    --muted: #8b8e97;
+    --green: #2bb06a;
+    --red: #d94a3d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+  }
+  header {
+    position: sticky; top: 0; z-index: 10;
+    background: var(--panel);
+    border-bottom: 1px solid var(--line);
+    padding: 14px 20px;
+    display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; margin: 0; flex: 1; min-width: 200px; }
+  .progress { color: var(--muted); font-variant-numeric: tabular-nums; }
+  button.primary {
+    background: var(--text); color: var(--bg); border: 0;
+    padding: 8px 14px; border-radius: 6px; font-weight: 600; cursor: pointer;
+  }
+  button.primary:hover { opacity: 0.9; }
+  .brand-section {
+    padding: 24px 20px 8px; font-size: 13px;
+    text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px; padding: 0 20px 20px;
+  }
+  .card {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 10px; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .card.approved { border-color: var(--green); }
+  .card.rejected { border-color: var(--red); }
+  .card .vidwrap {
+    aspect-ratio: 9/16; background: #000;
+    position: relative; overflow: hidden;
+  }
+  .card video {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+    background: #000;
+  }
+  /* BIG-TEXT MOCKUP: caption sits in the middle of the frame, large,
+     deliberately covering most of the subject's face — to show the
+     client what the worst-case overlay looks like. */
+  .text-overlay {
+    position: absolute;
+    left: 10%; right: 10%;
+    top: 50%;
+    transform: translateY(-50%);
+    text-align: center;
+    pointer-events: none;
+    word-break: normal;
+    overflow-wrap: break-word;
+  }
+  .text-overlay span {
+    display: inline;
+    background: #ffffff; color: #000000;
+    font-family: -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif;
+    font-weight: 800;
+    font-size: 16px; line-height: 1.7;
+    /* Vertical padding must keep (font-size + 2*pad-y) >= (font-size * line-height)
+       so adjacent line backgrounds still overlap and never show a gap.
+       16 + 2*9 = 34  >  16 * 1.7 = 27.2  ✓ */
+    padding: 9px 11px;
+    border-radius: 8px;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+  .card .body { padding: 10px 12px 12px; }
+  .card .label {
+    font-weight: 600; margin-bottom: 8px;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .card .badge {
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em;
+    padding: 2px 8px; border-radius: 999px;
+    color: var(--muted); border: 1px solid var(--line);
+  }
+  .card.approved .badge { color: var(--green); border-color: var(--green); }
+  .card.rejected .badge { color: var(--red); border-color: var(--red); }
+  .btn-row { display: flex; gap: 8px; margin-bottom: 8px; }
+  .btn-row button {
+    flex: 1; padding: 6px 10px; border-radius: 6px;
+    border: 1px solid var(--line); background: transparent;
+    color: var(--text); cursor: pointer; font-weight: 600;
+  }
+  .btn-row button.approve.active { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn-row button.reject.active  { background: var(--red);   border-color: var(--red);   color: #fff; }
+  .btn-row button:hover { border-color: var(--text); }
+  .note {
+    width: 100%; min-height: 56px; resize: vertical;
+    background: var(--bg); color: var(--text);
+    border: 1px solid var(--line); border-radius: 6px;
+    padding: 6px 8px; font: inherit;
+  }
+  .emotion {
+    font-size: 11px; color: var(--muted); margin-bottom: 6px;
+    text-transform: uppercase; letter-spacing: 0.04em;
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>UGC Reaction Hooks — Clip Review v3</h1>
+  <div class="progress" id="progress">0 / 24 reviewed</div>
+  <button class="primary" id="copyBtn">Copy results</button>
+</header>
+<div id="root"></div>
+
+<script>
+// Hook copy assigned per clip based on starting frame's expression.
+// Snyder leans on quality/value; Golfballs leans on personalisation.
+const HOOKS = {
+  // Snyder - shock/awe -> "felt the difference on first shot"
+  "snyder_05": "I'm a 12 handicap and I felt the difference on the first shot.",
+  "snyder_06": "I'm a 12 handicap and I felt the difference on the first shot.",
+  "snyder_11": "I'm a 12 handicap and I felt the difference on the first shot.",
+  "snyder_16": "I'm a 12 handicap and I felt the difference on the first shot.",
+  "snyder_19": "I'm a 12 handicap and I felt the difference on the first shot.",
+  "snyder_21": "I'm a 12 handicap and I felt the difference on the first shot.",
+  // Snyder - reflective/pondering -> "tour-grade without the markup, wish I knew"
+  "snyder_10": "Tour-grade balls without the $55-a-sleeve markup. Wish I knew about these years ago.",
+  "snyder_13": "Tour-grade balls without the $55-a-sleeve markup. Wish I knew about these years ago.",
+  "snyder_14": "Tour-grade balls without the $55-a-sleeve markup. Wish I knew about these years ago.",
+  "snyder_17": "Tour-grade balls without the $55-a-sleeve markup. Wish I knew about these years ago.",
+  "snyder_20": "Tour-grade balls without the $55-a-sleeve markup. Wish I knew about these years ago.",
+  // Snyder - confident/smug/laughing -> "blind test, they all picked these"
+  "snyder_01": "Did a blind test with the three I play with every weekend. They all picked these!",
+  "snyder_07": "Did a blind test with the three I play with every weekend. They all picked these!",
+  "snyder_08": "Did a blind test with the three I play with every weekend. They all picked these!",
+  "snyder_09": "Did a blind test with the three I play with every weekend. They all picked these!",
+  "snyder_12": "Did a blind test with the three I play with every weekend. They all picked these!",
+  "snyder_15": "Did a blind test with the three I play with every weekend. They all picked these!",
+
+  // Golfballs - playful laugh -> "STILL OUTDRIVING DAVE"
+  "golfballs_01": "Printed 'STILL OUTDRIVING DAVE' on a sleeve. He's so mad 😂",
+  // Golfballs - excited big reaction -> "WORLD'S HOTTEST GOLFER"
+  "golfballs_02": "She skipped the gift card. Got me 24 balls printed with 'WORLD'S HOTTEST GOLFER.' I've been showing them off all weekend.",
+  "golfballs_15": "She skipped the gift card. Got me 24 balls printed with 'WORLD'S HOTTEST GOLFER.' I've been showing them off all weekend.",
+  // Golfballs - confident captivating -> "starter asked if I was a pro"
+  "golfballs_03": "Pulled out a sleeve on the first tee with my name on all the balls and the starter asked if I was a pro!",
+  "golfballs_10": "Pulled out a sleeve on the first tee with my name on all the balls and the starter asked if I was a pro!",
+  // Golfballs - warm/reflective -> "dad hole-in-one"
+  "golfballs_05": "Got my dad balls printed with the date he made his hole-in-one. He was so happy.",
+  "golfballs_06": "Got my dad balls printed with the date he made his hole-in-one. He was so happy.",
+};
+
+function captionFor(id) {
+  return HOOKS[id] || "(no hook assigned)";
+}
+
+// Head-top y-coordinate per card (% from top of image), via Gemini vision —
+// same map as sleepymana.github.io/reaction-hooks-review.
+const HEAD_POS = {
+  "golfballs_01": 14.8, "golfballs_02": 9.0, "golfballs_03": 7.5,
+  "golfballs_05": 14.88, "golfballs_06": 9.4, "golfballs_10": 8.7,
+  "golfballs_15": 15.6,
+  "snyder_01": 14.18, "snyder_05": 28.79, "snyder_06": 13.5,
+  "snyder_07": 13.06, "snyder_08": 16.9, "snyder_09": 18.5,
+  "snyder_10": 16.63, "snyder_11": 16.59, "snyder_12": 17.4,
+  "snyder_13": 12.3, "snyder_14": 7.51, "snyder_15": 19.33,
+  "snyder_16": 13.62, "snyder_17": 11.23, "snyder_19": 9.38,
+  "snyder_20": 18.0, "snyder_21": 15.39,
+};
+// Bubble bottom = head_top - 2 (so bubble sits just above the head).
+// Clamp head_top to a minimum of 11% so the bubble has room.
+function bubbleBottomPct(id) {
+  const head = Math.max(HEAD_POS[id] ?? 15, 11);
+  return (102 - head).toFixed(1);
+}
+
+// Each entry: [brand, idx, target_emotion]
+const CLIPS = {
+  snyder: [
+    ["01", "smug confident smirk"],
+    ["05", "wide-eyed jaw-drop awe"],
+    ["06", "delighted gasp"],
+    ["07", "bigger belly laugh"],
+    ["08", "crinkled-eye laugh"],
+    ["09", "slow knowing smirk"],
+    ["10", "captivating slow stare"],
+    ["11", "stunned disbelief"],
+    ["12", "playful smug 'told you' smirk"],
+    ["13", "pondering raised brow"],
+    ["14", "captivating slow stare"],
+    ["15", "confident slow smirk"],
+    ["16", "wide-eyed disbelief"],
+    ["17", "pondering thoughtful look"],
+    ["19", "awe-struck 'no way' gasp"],
+    ["20", "captivating slow stare"],
+    ["21", "'wait, what' disbelief"],
+  ],
+  golfballs: [
+    ["01", "bigger laugh, eyes scrunch"],
+    ["02", "bigger jaw-drop wow"],
+    ["03", "captivating slow stare"],
+    ["05", "pondering thoughtful look"],
+    ["06", "wider warm smile"],
+    ["10", "captivating slow stare"],
+    ["15", "jaw-drop awe"],
+  ],
+};
+
+const BRANDS = [
+  { key: "snyder",    label: "Snyder — High-Quality Balls" },
+  { key: "golfballs", label: "Golfballs — Personalization" },
+];
+
+const root = document.getElementById("root");
+const state = {};
+
+for (const b of BRANDS) {
+  const list = CLIPS[b.key];
+  const section = document.createElement("div");
+  section.className = "brand-section";
+  section.textContent = `${b.label} · ${list.length} clips`;
+  root.appendChild(section);
+
+  const grid = document.createElement("div");
+  grid.className = "grid";
+  root.appendChild(grid);
+
+  for (const [n, emotion] of list) {
+    const id = `${b.key}_${n}`;
+    state[id] = { decision: null, note: "", emotion };
+
+    const card = document.createElement("div");
+    card.className = "card";
+    card.id = `card_${id}`;
+    card.innerHTML = `
+      <div class="vidwrap">
+        <video src="videos/${id}.mp4" controls preload="metadata" playsinline></video>
+        <div class="text-overlay"><span>${captionFor(id)}</span></div>
+      </div>
+      <div class="body">
+        <div class="label">
+          <span>${b.key.toUpperCase()} · #${n}</span>
+          <span class="badge" id="badge_${id}">Pending</span>
+        </div>
+        <div class="emotion">target: ${emotion}</div>
+        <div class="btn-row">
+          <button class="approve" data-id="${id}" data-decision="approve">Approve</button>
+          <button class="reject"  data-id="${id}" data-decision="reject">Reject</button>
+        </div>
+        <textarea class="note" placeholder="Optional note" data-id="${id}"></textarea>
+      </div>
+    `;
+    grid.appendChild(card);
+  }
+}
+
+const TOTAL = Object.keys(state).length;
+
+function updateUI(id) {
+  const card = document.getElementById(`card_${id}`);
+  const badge = document.getElementById(`badge_${id}`);
+  const { decision } = state[id];
+  card.classList.remove("approved", "rejected");
+  if (decision === "approve") { card.classList.add("approved"); badge.textContent = "Approved"; }
+  else if (decision === "reject") { card.classList.add("rejected"); badge.textContent = "Rejected"; }
+  else { badge.textContent = "Pending"; }
+
+  for (const b of card.querySelectorAll(".btn-row button")) {
+    b.classList.toggle("active", b.dataset.decision === decision);
+  }
+
+  const reviewed = Object.values(state).filter(s => s.decision).length;
+  document.getElementById("progress").textContent = `${reviewed} / ${TOTAL} reviewed`;
+}
+
+document.addEventListener("click", (e) => {
+  const btn = e.target.closest("button.approve, button.reject");
+  if (!btn) return;
+  const id = btn.dataset.id;
+  const d = btn.dataset.decision;
+  state[id].decision = state[id].decision === d ? null : d;
+  updateUI(id);
+});
+
+document.addEventListener("input", (e) => {
+  if (e.target.matches("textarea.note")) state[e.target.dataset.id].note = e.target.value.trim();
+});
+
+document.getElementById("copyBtn").addEventListener("click", async () => {
+  const lines = ["UGC Reaction Hooks — Clip Review v3", ""];
+  for (const b of BRANDS) {
+    lines.push(`## ${b.label}`);
+    for (const [n] of CLIPS[b.key]) {
+      const id = `${b.key}_${n}`;
+      const s = state[id];
+      const dec = s.decision ? s.decision.toUpperCase() : "—";
+      const note = s.note ? ` — ${s.note}` : "";
+      lines.push(`- ${b.key}_${n} (${s.emotion}): ${dec}${note}`);
+    }
+    lines.push("");
+  }
+  const out = lines.join("\n");
+  try {
+    await navigator.clipboard.writeText(out);
+    const btn = document.getElementById("copyBtn");
+    const orig = btn.textContent;
+    btn.textContent = "Copied!";
+    setTimeout(() => btn.textContent = orig, 1200);
+  } catch {
+    alert(out);
+  }
+});
+</script>
+</body>
+</html>
